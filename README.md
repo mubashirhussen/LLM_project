@@ -150,9 +150,12 @@ enterprise-ingestion-firewall/
 ## Good to know
 
 - Each message makes **two** LLM calls (classify, then answer).
-- The app does **not** really look up orders or reset passwords; it only classifies and gives advice.
+- **Deterministic Action Routing**: When `requires_action` is `true`, the backend routes to allowlisted Python tools:
+  - `order_tracking`: looks up order IDs (e.g. `ORD-1001`) in `backend/data/orders.json`.
+  - `payment_issue` or `high` risk: creates a support ticket in `backend/data/tickets.jsonl`.
+  - `current_time`: returns the current UTC ISO 8601 timestamp.
+- **Audit Trail**: Every processed request is appended to `backend/data/audit.jsonl` and can be inspected via `GET /api/history?limit=20`.
 - Token counts are **estimates**, not what Groq bills.
-- Schema validation checks the **shape** of data, not whether the AI's answer is true.
 
 ## Next reading
 

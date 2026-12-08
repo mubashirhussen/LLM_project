@@ -10,3 +10,7 @@ __pycache__/
 # Editors
 .vscode/
 .idea/
+
+# Generated logs and local ticket/audit stores
+backend/data/*.jsonl
+backend/logs/

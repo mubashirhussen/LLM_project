@@ -1,10 +1,13 @@
 
 import json
 
-from groq import Groq
-
 from app.config import GROQ_API_KEY, GROQ_MODEL
+from app.schemas.actions import ActionResult
 from app.schemas.ingestion import IngestionResult
+from app.services.groq_client import groq_client
+from app.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 
 RESPONSE_SYSTEM_PROMPT = """
@@ -18,7 +21,12 @@ Rules:
 - Answer the user's likely need.
 - Keep simple answers concise.
 - Use headings and bullet points when useful.
-- Do not claim you performed external actions.
+- If `action_result` is provided, use its exact values:
+  - If an order was found (`status: executed`), show its actual `order_status`, `carrier`, and `eta`.
+  - If an order was not found (`status: not_found`), explain that it could not be located.
+  - If a support ticket was created (`status: escalated`), display the actual `ticket_id` and `priority`.
+  - If current time was requested (`status: executed`), display the returned `utc_iso` timestamp.
+  - If `status` is `skipped`, do not claim an external action was performed.
 - For payment issues, suggest safe next steps.
 - Never ask for passwords, OTPs, or full card numbers.
 - If the summary is unclear, ask one short question.
@@ -27,8 +35,11 @@ Rules:
 """.strip()
 
 
-def generate_response(intent_result: IngestionResult) -> str:
-    """Generate a user-facing answer from Week 1 intent output."""
+def generate_response(
+    intent_result: IngestionResult,
+    action_result: ActionResult | None = None,
+) -> str:
+    """Generate a user-facing answer from validated intent output and optional action result."""
 
     if not GROQ_API_KEY:
         raise RuntimeError(
@@ -43,10 +54,12 @@ def generate_response(intent_result: IngestionResult) -> str:
         "priority": intent_result.priority,
         "requires_action": intent_result.requires_action,
     }
+    if action_result is not None:
+        intent_context["action_result"] = action_result.model_dump()
 
-    client = Groq(api_key=GROQ_API_KEY)
+    log.info("Generating response for intent=%s", intent_result.intent)
 
-    completion = client.chat.completions.create(
+    completion = groq_client.chat.completions.create(
         model=GROQ_MODEL,
         temperature=0.3,
         max_tokens=1000,
@@ -71,4 +84,5 @@ def generate_response(intent_result: IngestionResult) -> str:
     if not answer or not answer.strip():
         raise ValueError("The LLM returned an empty response.")
 
+    log.info("Response generated (%d chars)", len(answer.strip()))
     return answer.strip()

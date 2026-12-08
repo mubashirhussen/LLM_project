@@ -1,0 +1,20 @@
+[
+  {
+    "order_id": "ORD-1001",
+    "order_status": "Shipped",
+    "carrier": "DHL Express",
+    "eta": "2026-12-10"
+  },
+  {
+    "order_id": "ORD-1002",
+    "order_status": "Delivered",
+    "carrier": "FedEx",
+    "eta": "2026-12-06"
+  },
+  {
+    "order_id": "ORD-1003",
+    "order_status": "Processing",
+    "carrier": "UPS",
+    "eta": "2026-12-12"
+  }
+]

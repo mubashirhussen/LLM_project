@@ -1,8 +1,9 @@
-import instructor
-from groq import Groq
-
 from app.config import GROQ_API_KEY, GROQ_MODEL
 from app.schemas.ingestion import IngestionResult
+from app.services.groq_client import instructor_client
+from app.utils.logger import get_logger
+
+log = get_logger(__name__)
 
 
 SYSTEM_PROMPT = """
@@ -39,13 +40,9 @@ def analyze_message(message: str) -> IngestionResult:
             "GROQ_API_KEY is missing. Add it to backend/.env before using the LLM."
         )
 
-    groq_client = Groq(api_key=GROQ_API_KEY)
-    structured_client = instructor.from_groq(
-        groq_client,
-        mode=instructor.Mode.JSON,
-    )
+    log.info("Classifying message (%d chars)", len(message))
 
-    result = structured_client.chat.completions.create(
+    result = instructor_client.chat.completions.create(
         model=GROQ_MODEL,
         response_model=IngestionResult,
         temperature=0,
@@ -55,4 +52,7 @@ def analyze_message(message: str) -> IngestionResult:
             {"role": "user", "content": message},
         ],
     )
+
+    log.info("Classification: intent=%s, risk=%s, priority=%s",
+             result.intent, result.risk_profile, result.priority)
     return result

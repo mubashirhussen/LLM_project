@@ -1,6 +1,7 @@
 
 const API_URL = "http://127.0.0.1:8000/api/analyze";
 const HEALTH_URL = "http://127.0.0.1:8000/health";
+const HISTORY_URL = "http://127.0.0.1:8000/api/history?limit=10";
 
 const chatForm = document.getElementById("chat-form");
 const messageInput = document.getElementById("message-input");
@@ -10,6 +11,8 @@ const chatTitle = document.getElementById("chat-title");
 const welcome = document.getElementById("welcome");
 const errorMessage = document.getElementById("error-message");
 const backendStatus = document.getElementById("backend-status");
+const historyToggle = document.getElementById("history-toggle");
+const historyPanel = document.getElementById("history-panel");
 
 let isLoading = false;
 let hasMessages = false;
@@ -76,17 +79,42 @@ function addAssistantMessage(markdown, intentData) {
     wrapper.append(label, content);
 
     if (intentData) {
-        const details = document.createElement("details");
-        details.className = "intent-details";
+        const classificationDetails = document.createElement("details");
+        classificationDetails.className = "intent-details";
 
-        const summary = document.createElement("summary");
-        summary.textContent = "Detected Intent (Week 1)";
+        const classificationSummary = document.createElement("summary");
+        classificationSummary.textContent = "Classification Details";
 
-        const pre = document.createElement("pre");
-        pre.textContent = JSON.stringify(intentData, null, 2);
+        const classificationPre = document.createElement("pre");
+        classificationPre.textContent = JSON.stringify(
+            {
+                intent: intentData.intent,
+                risk_profile: intentData.risk_profile,
+                priority: intentData.priority,
+                requires_action: intentData.requires_action,
+                estimated_input_tokens: intentData.estimated_input_tokens,
+                summary: intentData.summary,
+            },
+            null,
+            2
+        );
 
-        details.append(summary, pre);
-        wrapper.appendChild(details);
+        classificationDetails.append(classificationSummary, classificationPre);
+        wrapper.appendChild(classificationDetails);
+
+        if (intentData.action_result) {
+            const actionDetails = document.createElement("details");
+            actionDetails.className = "intent-details";
+
+            const actionSummary = document.createElement("summary");
+            actionSummary.textContent = "Action Result Details";
+
+            const actionPre = document.createElement("pre");
+            actionPre.textContent = JSON.stringify(intentData.action_result, null, 2);
+
+            actionDetails.append(actionSummary, actionPre);
+            wrapper.appendChild(actionDetails);
+        }
     }
 
     chatMessages.appendChild(wrapper);
@@ -149,7 +177,9 @@ async function sendMessage(message) {
             risk_profile: data.risk_profile,
             priority: data.priority,
             requires_action: data.requires_action,
-            summary: data.summary
+            estimated_input_tokens: data.token_metadata?.estimated_input_tokens ?? 0,
+            summary: data.summary,
+            action_result: data.action_result ?? null
         });
 
     } catch (error) {
@@ -207,3 +237,52 @@ async function checkBackend() {
 }
 
 checkBackend();
+
+
+async function loadAuditHistory() {
+    historyPanel.textContent = "Loading audit history...";
+    try {
+        const response = await fetch(HISTORY_URL);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        historyPanel.textContent = "";
+
+        if (items.length === 0) {
+            historyPanel.textContent = "No audit records yet.";
+            return;
+        }
+
+        for (const item of items) {
+            const row = document.createElement("div");
+            row.className = "history-item";
+
+            const meta = document.createElement("div");
+            meta.className = "history-meta";
+            const actionStatus = item.action_result?.status ?? "none";
+            meta.textContent = `${item.timestamp} | intent=${item.intent} | risk=${item.risk_profile} | action=${actionStatus}`;
+
+            const preview = document.createElement("div");
+            preview.textContent = item.message_preview ?? "";
+
+            row.append(meta, preview);
+            historyPanel.appendChild(row);
+        }
+    } catch (error) {
+        historyPanel.textContent = `Failed to load history: ${error.message}`;
+    }
+}
+
+if (historyToggle && historyPanel) {
+    historyToggle.addEventListener("click", () => {
+        const isHidden = historyPanel.hasAttribute("hidden");
+        if (isHidden) {
+            historyPanel.removeAttribute("hidden");
+            loadAuditHistory();
+        } else {
+            historyPanel.setAttribute("hidden", "");
+        }
+    });
+}
