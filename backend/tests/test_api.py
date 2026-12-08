@@ -35,7 +35,7 @@ def test_analyze_success_with_mocked_llm(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         "app.main.generate_response",
-        lambda intent_result, action_result=None: f"Current UTC time is {action_result.data['utc_iso']}.",
+        lambda intent_result, action_result=None, kb_context=None: f"Current UTC time is {action_result.data['utc_iso']}.",
     )
 
     resp = client.post("/api/analyze", json={"message": "What time is it?"})
@@ -74,3 +74,29 @@ def test_rate_limit_returns_429(monkeypatch):
     monkeypatch.setattr("app.main.is_rate_limited", lambda ip: True)
     resp = client.post("/api/analyze", json={"message": "Hello"})
     assert resp.status_code == 429
+
+
+def test_analyze_stream_sse(monkeypatch, tmp_path):
+    audit_file = tmp_path / "audit.jsonl"
+    monkeypatch.setattr("app.services.audit_service.AUDIT_LOG_PATH", audit_file)
+    monkeypatch.setattr("app.main.is_rate_limited", lambda ip: False)
+    monkeypatch.setattr(
+        "app.main.analyze_message",
+        lambda msg: IngestionResult(
+            intent="greeting",
+            risk_profile="low",
+            priority="low",
+            requires_action=False,
+            summary="User greeted the assistant.",
+        ),
+    )
+    monkeypatch.setattr(
+        "app.main.generate_response",
+        lambda intent_result, action_result=None, kb_context=None: "Hello!",
+    )
+
+    resp = client.post("/api/analyze/stream", json={"message": "Hi"})
+    assert resp.status_code == 200
+    assert "text/event-stream" in resp.headers["content-type"]
+    assert '"stage": "classify"' in resp.text
+    assert '"stage": "done"' in resp.text

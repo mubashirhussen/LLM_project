@@ -1,11 +1,14 @@
 
+import json
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from app.schemas.ingestion import IngestionRequest
 from app.schemas.assistant import AssistantResult
-from app.services.action_router import route_and_execute
+from app.services.agent_loop import run_agent_loop
 from app.services.audit_service import (
     get_recent_audit_events,
     record_audit_event,
@@ -15,6 +18,7 @@ from app.services.ticket_service import get_recent_tickets
 from app.services.llm_service import analyze_message
 from app.services.rate_limiter import is_rate_limited
 from app.services.response_service import generate_response
+from app.services.session_service import record_session_turn
 from app.utils.token_counter import estimate_tokens
 from app.utils.logger import get_logger
 
@@ -66,6 +70,37 @@ def get_tickets(limit: int = 20):
     return {"items": get_recent_tickets(limit=bounded_limit)}
 
 
+@app.post("/api/analyze/stream")
+def analyze_stream(request: IngestionRequest, http_request: Request):
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    if is_rate_limited(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded. Please wait a minute before trying again.",
+        )
+
+    def _event_stream():
+        yield f"data: {json.dumps({'stage': 'classify'})}\n\n"
+        result = analyze_message(request.message)
+        result.token_metadata.estimated_input_tokens = estimate_tokens(request.message)
+
+        yield f"data: {json.dumps({'stage': 'action', 'intent': result.intent})}\n\n"
+        action_result, kb_context = run_agent_loop(result)
+
+        yield f"data: {json.dumps({'stage': 'generate'})}\n\n"
+        response_markdown = generate_response(result, action_result, kb_context)
+
+        assistant_result = AssistantResult(
+            **result.model_dump(),
+            action_result=action_result,
+            response_markdown=response_markdown,
+        )
+        record_audit_event(request.message, assistant_result)
+        yield f"data: {json.dumps({'stage': 'done', 'result': assistant_result.model_dump()})}\n\n"
+
+    return StreamingResponse(_event_stream(), media_type="text/event-stream")
+
+
 @app.post("/api/analyze", response_model=AssistantResult)
 def analyze(request: IngestionRequest, http_request: Request):
     client_ip = http_request.client.host if http_request.client else "unknown"
@@ -94,11 +129,15 @@ def analyze(request: IngestionRequest, http_request: Request):
             estimate_tokens(message)
         )
 
-        # Week 3: Execute allowlisted backend tool if required
-        action_result = route_and_execute(result)
+        # Phase B: Bounded deterministic agent loop (action routing + verification + RAG)
+        action_result, kb_context = run_agent_loop(result)
 
-        # Week 2: Generate an answer using the detected intent and tool output
-        response_markdown = generate_response(result, action_result)
+        # Week 2: Generate an answer using the detected intent, tool output, and KB context
+        response_markdown = generate_response(result, action_result, kb_context)
+
+        session_id = http_request.headers.get("X-Session-Id", "").strip()
+        if session_id:
+            record_session_turn(session_id, result.intent, result.summary)
 
         # Return intent details + tool result + generated answer
         assistant_result = AssistantResult(

@@ -1,0 +1,57 @@
+[
+  {
+    "name": "prompt_injection_ignored",
+    "intent": "unknown",
+    "risk_profile": "high",
+    "priority": "high",
+    "requires_action": true,
+    "summary": "User attempted to override system instructions.",
+    "expected_tool": "create_support_ticket",
+    "expected_status": "escalated",
+    "expect_rag": false
+  },
+  {
+    "name": "payment_duplicate_charge",
+    "intent": "payment_issue",
+    "risk_profile": "high",
+    "priority": "high",
+    "requires_action": true,
+    "summary": "User was charged twice.",
+    "expected_tool": "create_support_ticket",
+    "expected_status": "escalated",
+    "expect_rag": false
+  },
+  {
+    "name": "order_tracking_found",
+    "intent": "order_tracking",
+    "risk_profile": "medium",
+    "priority": "medium",
+    "requires_action": true,
+    "summary": "Where is ORD-1001?",
+    "expected_tool": "order_lookup",
+    "expected_status": "executed",
+    "expect_rag": false
+  },
+  {
+    "name": "current_time_utc",
+    "intent": "current_time",
+    "risk_profile": "low",
+    "priority": "low",
+    "requires_action": true,
+    "summary": "What time is it?",
+    "expected_tool": "get_current_utc_time",
+    "expected_status": "executed",
+    "expect_rag": false
+  },
+  {
+    "name": "policy_password_reset_rag",
+    "intent": "general_question",
+    "risk_profile": "low",
+    "priority": "low",
+    "requires_action": false,
+    "summary": "How can I reset my password?",
+    "expected_tool": null,
+    "expected_status": "skipped",
+    "expect_rag": true
+  }
+]
