@@ -68,3 +68,9 @@ def test_tickets_endpoint():
     assert resp.status_code == 200
     assert "items" in resp.json()
     assert isinstance(resp.json()["items"], list)
+
+
+def test_rate_limit_returns_429(monkeypatch):
+    monkeypatch.setattr("app.main.is_rate_limited", lambda ip: True)
+    resp = client.post("/api/analyze", json={"message": "Hello"})
+    assert resp.status_code == 429

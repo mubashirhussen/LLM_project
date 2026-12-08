@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
@@ -13,6 +13,7 @@ from app.services.audit_service import (
 )
 from app.services.ticket_service import get_recent_tickets
 from app.services.llm_service import analyze_message
+from app.services.rate_limiter import is_rate_limited
 from app.services.response_service import generate_response
 from app.utils.token_counter import estimate_tokens
 from app.utils.logger import get_logger
@@ -66,7 +67,13 @@ def get_tickets(limit: int = 20):
 
 
 @app.post("/api/analyze", response_model=AssistantResult)
-def analyze(request: IngestionRequest):
+def analyze(request: IngestionRequest, http_request: Request):
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    if is_rate_limited(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded. Please wait a minute before trying again.",
+        )
     # The Pydantic validator already strips whitespace; no need for
     # a second .strip() call here.
     message = request.message
