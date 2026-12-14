@@ -1,11 +1,13 @@
 
 import json
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
+from app.schemas.conversations import ConversationDetail, ConversationSummary
+from app.schemas.documents import DocumentMetadata, DocumentUploadResponse
 from app.schemas.ingestion import IngestionRequest
 from app.schemas.assistant import AssistantResult
 from app.services.agent_loop import run_agent_loop
@@ -14,11 +16,25 @@ from app.services.audit_service import (
     record_audit_event,
     record_failure_event,
 )
+from app.services.document_service import (
+    UnsupportedMediaTypeError,
+    delete_document,
+    get_document,
+    list_documents,
+    process_uploaded_document,
+)
+from app.services.vector_store import delete_document_vectors, index_document_chunks
 from app.services.ticket_service import get_recent_tickets
 from app.services.llm_service import analyze_message
 from app.services.rate_limiter import is_rate_limited
 from app.services.response_service import generate_response
-from app.services.session_service import record_session_turn
+from app.services.session_service import (
+    delete_conversation,
+    get_conversation,
+    list_conversations,
+    record_session_turn,
+    save_turn,
+)
 from app.utils.token_counter import estimate_tokens
 from app.utils.logger import get_logger
 
@@ -135,16 +151,22 @@ def analyze(request: IngestionRequest, http_request: Request):
         # Week 2: Generate an answer using the detected intent, tool output, and KB context
         response_markdown = generate_response(result, action_result, kb_context)
 
-        session_id = http_request.headers.get("X-Session-Id", "").strip()
-        if session_id:
-            record_session_turn(session_id, result.intent, result.summary)
-
         # Return intent details + tool result + generated answer
+        session_id = http_request.headers.get("X-Session-Id", "").strip()
         assistant_result = AssistantResult(
             **result.model_dump(),
+            session_id=session_id or None,
             action_result=action_result,
             response_markdown=response_markdown,
         )
+        retrieval_status = "grounded" if kb_context else "none"
+        saved_sid = save_turn(
+            session_id=session_id,
+            user_message=message,
+            assistant_result=assistant_result,
+            retrieval_status=retrieval_status,
+        )
+        assistant_result.session_id = saved_sid
         record_audit_event(message, assistant_result)
         return assistant_result
 
@@ -184,3 +206,81 @@ def analyze(request: IngestionRequest, http_request: Request):
             ),
         ) from exc
 
+
+
+@app.post("/api/documents/upload", response_model=DocumentUploadResponse)
+async def upload_document(file: UploadFile = File(...)):
+    content = await file.read()
+    try:
+        metadata, chunks = process_uploaded_document(
+            filename=file.filename or "",
+            content=content,
+        )
+        index_document_chunks(
+            document_id=metadata.document_id,
+            filename=metadata.original_filename,
+            chunks=chunks,
+        )
+    except UnsupportedMediaTypeError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return DocumentUploadResponse(
+        document_id=metadata.document_id,
+        filename=metadata.original_filename,
+        status=metadata.processing_status,
+        total_pages=metadata.total_pages,
+        total_chunks=metadata.total_chunks,
+        message="Document uploaded and indexed successfully.",
+    )
+
+
+@app.get("/api/documents", response_model=list[DocumentMetadata])
+def get_documents():
+    return list_documents()
+
+
+@app.get("/api/documents/{document_id}", response_model=DocumentMetadata)
+def get_document_by_id(document_id: str):
+    doc = get_document(document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return doc
+
+
+@app.delete("/api/documents/{document_id}")
+def remove_document(document_id: str):
+    deleted = delete_document(document_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    try:
+        delete_document_vectors(document_id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Document metadata deleted, but vector cleanup failed.",
+        ) from exc
+    return {"status": "deleted", "document_id": document_id}
+
+
+@app.get("/api/conversations", response_model=list[ConversationSummary])
+def get_conversations(limit: int = 20):
+    bounded_limit = max(1, min(limit, 100))
+    return list_conversations(limit=bounded_limit)
+
+
+@app.get("/api/conversations/{session_id}", response_model=ConversationDetail)
+def get_conversation_by_id(session_id: str):
+    conv = get_conversation(session_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return conv
+
+
+@app.delete("/api/conversations/{session_id}")
+def remove_conversation(session_id: str):
+    deleted = delete_conversation(session_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"status": "deleted", "session_id": session_id}

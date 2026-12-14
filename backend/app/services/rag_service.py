@@ -56,3 +56,46 @@ def retrieve_kb_context(
 
     scored.sort(key=lambda item: item[0], reverse=True)
     return [chunk for _, chunk in scored[:top_k]]
+
+
+def retrieve_rag_context(
+    query: str,
+    top_k: int = 5,
+) -> list[dict[str, str]]:
+    """Retrieve relevant chunks from ChromaDB (uploaded docs) and static KB."""
+    if not query or not query.strip():
+        return []
+
+    results: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+
+    # 1. Semantic retrieval from uploaded documents in ChromaDB
+    try:
+        from app.services.vector_store import search_chunks
+
+        for item in search_chunks(query=query, top_k=top_k):
+            cid = item.get("chunk_id", "")
+            if cid and cid not in seen_ids:
+                seen_ids.add(cid)
+                results.append(
+                    {
+                        "doc_id": cid,
+                        "document_id": item.get("document_id", ""),
+                        "filename": item.get("filename", ""),
+                        "page_number": str(item.get("page_number") or ""),
+                        "title": item.get("filename", "Uploaded Document"),
+                        "snippet": item.get("chunk_text", ""),
+                    }
+                )
+    except Exception:
+        # Gracefully fall back to static KB if vector store/embedding is unavailable
+        pass
+
+    # 2. Static knowledge base fallback/supplement
+    for kb_item in retrieve_kb_context(query=query, top_k=2):
+        did = kb_item["doc_id"]
+        if did not in seen_ids:
+            seen_ids.add(did)
+            results.append(kb_item)
+
+    return results[:top_k]
