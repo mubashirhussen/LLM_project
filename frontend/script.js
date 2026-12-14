@@ -115,6 +115,20 @@ function addAssistantMessage(markdown, intentData) {
             actionDetails.append(actionSummary, actionPre);
             wrapper.appendChild(actionDetails);
         }
+
+        if (Array.isArray(intentData.sources) && intentData.sources.length > 0) {
+            const sourceDetails = document.createElement("details");
+            sourceDetails.className = "intent-details";
+
+            const sourceSummary = document.createElement("summary");
+            sourceSummary.textContent = "Source References";
+
+            const sourcePre = document.createElement("pre");
+            sourcePre.textContent = JSON.stringify(intentData.sources, null, 2);
+
+            sourceDetails.append(sourceSummary, sourcePre);
+            wrapper.appendChild(sourceDetails);
+        }
     }
 
     chatMessages.appendChild(wrapper);
@@ -179,7 +193,8 @@ async function sendMessage(message) {
             requires_action: data.requires_action,
             estimated_input_tokens: data.token_metadata?.estimated_input_tokens ?? 0,
             summary: data.summary,
-            action_result: data.action_result ?? null
+            action_result: data.action_result ?? null,
+            sources: data.sources ?? []
         });
 
     } catch (error) {
@@ -283,6 +298,96 @@ if (historyToggle && historyPanel) {
             loadAuditHistory();
         } else {
             historyPanel.setAttribute("hidden", "");
+        }
+    });
+}
+
+
+const DOCUMENTS_URL = "http://127.0.0.1:8000/api/documents";
+const documentsToggle = document.getElementById("documents-toggle");
+const documentsPanel = document.getElementById("documents-panel");
+const docFileInput = document.getElementById("doc-file-input");
+const docUploadBtn = document.getElementById("doc-upload-btn");
+const docUploadStatus = document.getElementById("doc-upload-status");
+const docList = document.getElementById("doc-list");
+
+async function loadDocuments() {
+    if (!docList) return;
+    docList.textContent = "Loading documents...";
+    try {
+        const resp = await fetch(DOCUMENTS_URL);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const docs = await resp.json();
+        docList.textContent = "";
+        if (!Array.isArray(docs) || docs.length === 0) {
+            docList.textContent = "No documents uploaded yet.";
+            return;
+        }
+        for (const doc of docs) {
+            const row = document.createElement("div");
+            row.className = "doc-item";
+
+            const info = document.createElement("span");
+            info.textContent = `${doc.original_filename} (${doc.file_type.toUpperCase()}, ${doc.total_pages}p, ${doc.total_chunks} chunks) [${doc.processing_status}]`;
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "doc-delete-btn";
+            delBtn.textContent = "Delete";
+            delBtn.addEventListener("click", async () => {
+                await fetch(`${DOCUMENTS_URL}/${encodeURIComponent(doc.document_id)}`, {
+                    method: "DELETE",
+                });
+                loadDocuments();
+            });
+
+            row.append(info, delBtn);
+            docList.appendChild(row);
+        }
+    } catch (err) {
+        docList.textContent = `Failed to load documents: ${err.message}`;
+    }
+}
+
+if (documentsToggle && documentsPanel) {
+    documentsToggle.addEventListener("click", () => {
+        const isHidden = documentsPanel.hasAttribute("hidden");
+        if (isHidden) {
+            documentsPanel.removeAttribute("hidden");
+            loadDocuments();
+        } else {
+            documentsPanel.setAttribute("hidden", "");
+        }
+    });
+}
+
+if (docUploadBtn && docFileInput && docUploadStatus) {
+    docUploadBtn.addEventListener("click", async () => {
+        const file = docFileInput.files?.[0];
+        if (!file) {
+            docUploadStatus.textContent = "Select a .pdf or .docx file first.";
+            return;
+        }
+        docUploadBtn.disabled = true;
+        docUploadStatus.textContent = "Uploading...";
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+            const resp = await fetch(`${DOCUMENTS_URL}/upload`, {
+                method: "POST",
+                body: formData,
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                throw new Error(data.detail || `HTTP ${resp.status}`);
+            }
+            docUploadStatus.textContent = `Uploaded: ${data.filename} (${data.total_chunks} chunks)`;
+            docFileInput.value = "";
+            loadDocuments();
+        } catch (err) {
+            docUploadStatus.textContent = `Error: ${err.message}`;
+        } finally {
+            docUploadBtn.disabled = false;
         }
     });
 }
