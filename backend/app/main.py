@@ -106,11 +106,33 @@ def analyze_stream(request: IngestionRequest, http_request: Request):
         yield f"data: {json.dumps({'stage': 'generate'})}\n\n"
         response_markdown = generate_response(result, action_result, kb_context)
 
+        sources = [
+            {
+                "document_id": item["document_id"],
+                "filename": item.get("filename", ""),
+                "page_number": int(item["page_number"]) if str(item.get("page_number", "")).isdigit() else None,
+                "chunk_id": item["doc_id"],
+            }
+            for item in kb_context
+            if item.get("document_id")
+        ]
+
+        session_id = http_request.headers.get("X-Session-Id", "").strip()
         assistant_result = AssistantResult(
             **result.model_dump(),
+            session_id=session_id or None,
             action_result=action_result,
+            sources=sources,
             response_markdown=response_markdown,
         )
+        retrieval_status = "grounded" if kb_context else "none"
+        saved_sid = save_turn(
+            session_id=session_id,
+            user_message=request.message,
+            assistant_result=assistant_result,
+            retrieval_status=retrieval_status,
+        )
+        assistant_result.session_id = saved_sid
         record_audit_event(request.message, assistant_result)
         yield f"data: {json.dumps({'stage': 'done', 'result': assistant_result.model_dump()})}\n\n"
 

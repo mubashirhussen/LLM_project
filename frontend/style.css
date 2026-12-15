@@ -402,3 +402,41 @@ button {
     font-size: 0.78rem;
     margin-bottom: 2px;
 }
+
+
+.header-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.doc-upload-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.doc-status {
+    font-size: 0.8rem;
+    opacity: 0.85;
+}
+
+.doc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 8px;
+}
+
+.doc-delete-btn {
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 100, 100, 0.4);
+    background: transparent;
+    color: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}

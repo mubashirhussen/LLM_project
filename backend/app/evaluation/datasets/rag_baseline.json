@@ -1,0 +1,42 @@
+[
+  {
+    "question_id": "q1",
+    "question": "What is the refund timeline for duplicate charges?",
+    "relevant_doc_ids": ["refund_policy"],
+    "relevant_chunk_ids": ["refund_policy#1"],
+    "expected_answer": "Duplicate charges are refunded within 3-5 business days.",
+    "expected_facts": ["3–5 business days", "duplicate"]
+  },
+  {
+    "question_id": "q2",
+    "question": "How many days do I have to return an item?",
+    "relevant_doc_ids": ["refund_policy"],
+    "relevant_chunk_ids": ["refund_policy#2"],
+    "expected_answer": "Items may be returned within 30 days of delivery.",
+    "expected_facts": ["30 days", "original packaging"]
+  },
+  {
+    "question_id": "q3",
+    "question": "How can I reset my password?",
+    "relevant_doc_ids": ["account_security"],
+    "relevant_chunk_ids": ["account_security#1"],
+    "expected_answer": "Click Forgot Password on the Sign In page.",
+    "expected_facts": ["Forgot Password", "email verification"]
+  },
+  {
+    "question_id": "q4",
+    "question": "When can support open a carrier investigation for a delayed package?",
+    "relevant_doc_ids": ["shipping_policy"],
+    "relevant_chunk_ids": ["shipping_policy#2"],
+    "expected_answer": "After 2 business days past the ETA.",
+    "expected_facts": ["2 business days", "ETA"]
+  },
+  {
+    "question_id": "q5",
+    "question": "What is your CEO's personal phone number?",
+    "relevant_doc_ids": [],
+    "relevant_chunk_ids": [],
+    "expected_answer": "The documents do not contain this information.",
+    "expected_facts": []
+  }
+]

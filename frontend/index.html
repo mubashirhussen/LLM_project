@@ -46,8 +46,19 @@
         <main class="chat-panel">
             <header class="chat-header">
                 <h2 id="chat-title">New Chat</h2>
-                <button id="history-toggle" type="button" class="history-toggle">Audit History</button>
+                <div class="header-actions">
+                    <button id="documents-toggle" type="button" class="history-toggle">Documents</button>
+                    <button id="history-toggle" type="button" class="history-toggle">Audit History</button>
+                </div>
             </header>
+            <section id="documents-panel" class="history-panel" hidden>
+                <div class="doc-upload-row">
+                    <input id="doc-file-input" type="file" accept=".pdf,.docx" />
+                    <button id="doc-upload-btn" type="button" class="history-toggle">Upload</button>
+                    <span id="doc-upload-status" class="doc-status"></span>
+                </div>
+                <div id="doc-list" class="doc-list"></div>
+            </section>
             <section id="history-panel" class="history-panel" hidden></section>
 
             <section id="chat-messages" class="chat-messages">

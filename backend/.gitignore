@@ -3,3 +3,6 @@
 __pycache__/
 .pytest_cache/
 *.py[cod]
+
+# Generated RAG evaluation reports
+evaluation_reports/
