@@ -31,7 +31,10 @@ CHROMA_COLLECTION_NAME = os.getenv(
     "CHROMA_COLLECTION_NAME", "enterprise_documents"
 ).strip()
 RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", "5"))
+# MiniLM cosine similarities for short questions vs long chunks rarely
+# exceed ~0.3 even for on-topic matches (measured: 0.11-0.28 for genuine
+# matches, <=0.01 for unrelated), so the default sits well below 0.35.
 RETRIEVAL_RELEVANCE_THRESHOLD = float(
-    os.getenv("RETRIEVAL_RELEVANCE_THRESHOLD", "0.35")
+    os.getenv("RETRIEVAL_RELEVANCE_THRESHOLD", "0.15")
 )
 MAX_CONVERSATION_HISTORY = int(os.getenv("MAX_CONVERSATION_HISTORY", "10"))
